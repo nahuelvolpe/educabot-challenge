@@ -1,7 +1,7 @@
 import express from 'express'
 import cors from 'cors'
-import BooksProvider from './repositories/mocks/booksProvider.ts'
-import MetricsHandler from './handlers/metrics.ts'
+import booksProvider from './providers/booksProvider.ts'
+import metricsHandler from './handlers/metrics.ts'
 
 const app = express()
 const PORT = process.env.PORT || 3000
@@ -9,9 +9,9 @@ const PORT = process.env.PORT || 3000
 app.use(express.json())
 app.use(cors())
 
-const booksProvider = BooksProvider()
-const metricsHandler = MetricsHandler(booksProvider)
-app.get('/', metricsHandler.get)
+const provider = booksProvider()
+const handler = metricsHandler(provider)
+app.get('/', handler.get)
 
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`)

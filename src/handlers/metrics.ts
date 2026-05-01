@@ -1,49 +1,38 @@
 import { Request, Response } from 'express'
-import { BooksProvider } from '../providers/books.ts'
-import { Book } from '../models/book.ts'
+import { BooksProvider, BooksProviderError } from '../providers/books.ts'
+import { MetricsResponse } from '../models/metrics.ts'
+import { buildMetrics } from '../services/metrics.ts'
 
 interface GetMetricsQuery {
   author?: string
 }
 
-const metricsHandler = (metricsProvider: BooksProvider) => {
+interface ErrorResponse {
+  error: string
+}
 
-  const get = async (req: Request<{}, {}, {}, GetMetricsQuery>, res: Response<any>) => {
+const metricsHandler = (booksProvider: BooksProvider) => {
 
+  const get = async (
+    req: Request<{}, {}, {}, GetMetricsQuery>,
+    res: Response<MetricsResponse | ErrorResponse>,
+  ): Promise<void> => {
     const { author } = req.query
-    const books = metricsProvider.getBooks()
 
-    const meanUnitsSold = getMeanUnitsSold(books)
-    const cheapestBook = getCheapestBook(books)
-    const booksWrittenByAuthor = author ? getBooksWrittenByAuthor(books, author) : []
-
-    res.status(200).json({
-      mean_units_sold: meanUnitsSold,
-      cheapest_book: cheapestBook,
-      books_written_by_author: booksWrittenByAuthor,
-    })
+    try {
+      const books = await booksProvider.getBooks()
+      const metrics = buildMetrics(books, author)
+      res.status(200).json(metrics)
+    } catch (error) {
+      if (error instanceof BooksProviderError) {
+        res.status(502).json({ error: 'Failed to fetch books from upstream service' })
+        return
+      }
+      res.status(500).json({ error: 'Internal server error' })
+    }
   }
 
-  return {
-    get,
-  }
-}
-
-const getMeanUnitsSold: any = (books: Book[]) => {
-  if (books.length === 0) return 0
-  const totalUnitsSold = books.reduce((sum, book) => sum + book.unitsSold, 0)
-  return totalUnitsSold / books.length
-}
-
-const getCheapestBook: any = (books: Book[]) => {
-  if (books.length === 0) return null
-  return books.reduce((cheapest, book) => {
-    return book.price < cheapest.price ? book : cheapest
-  }, books[0])
-}
-
-const getBooksWrittenByAuthor: any = (books: Book[], author: string) => {
-  return books.filter(book => book.author.toLowerCase() === author.toLowerCase())
+  return { get }
 }
 
 export default metricsHandler
